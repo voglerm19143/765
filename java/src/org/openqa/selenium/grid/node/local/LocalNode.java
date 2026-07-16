@@ -1221,10 +1221,12 @@ public class LocalNode extends Node implements Closeable {
     Capabilities toUse =
         ImmutableCapabilities.copyOf(requestCapabilities.merge(other.getCapabilities()));
 
+    URI baseUri = resolvePublicGridUri(toUse);
+
     // Add se:cdp if necessary to send the cdp url back
     if ((isSupportingCdp || toUse.getCapability("se:cdp") != null) && cdpEnabled) {
       String cdpPath = String.format("/session/%s/se/cdp", other.getId());
-      toUse = new PersistentCapabilities(toUse).setCapability("se:cdp", rewrite(cdpPath));
+      toUse = new PersistentCapabilities(toUse).setCapability("se:cdp", rewrite(cdpPath, baseUri));
     } else {
       // Remove any se:cdp* from the response, CDP is not supported nor enabled
       MutableCapabilities cdpFiltered = new MutableCapabilities();
@@ -1259,7 +1261,7 @@ public class LocalNode extends Node implements Closeable {
       toUse =
           new PersistentCapabilities(toUse)
               .setCapability("se:gridWebSocketUrl", uri)
-              .setCapability("webSocketUrl", rewrite(bidiPath));
+              .setCapability("webSocketUrl", rewrite(bidiPath, baseUri));
     } else {
       // Remove any "webSocketUrl" from the response, BiDi is not supported nor enabled
       MutableCapabilities bidiFiltered = new MutableCapabilities();
@@ -1278,21 +1280,41 @@ public class LocalNode extends Node implements Closeable {
     boolean isVncEnabled = toUse.getCapability("se:vncLocalAddress") != null;
     if (isVncEnabled) {
       String vncPath = String.format("/session/%s/se/vnc", other.getId());
-      toUse = new PersistentCapabilities(toUse).setCapability("se:vnc", rewrite(vncPath));
+      toUse = new PersistentCapabilities(toUse).setCapability("se:vnc", rewrite(vncPath, baseUri));
     }
 
     return new Session(other.getId(), externalUri, other.getStereotype(), toUse, Instant.now());
   }
 
-  private URI rewrite(String path) {
+  private URI rewrite(String path, URI baseUri) {
     try {
-      String scheme = "https".equals(gridUri.getScheme()) ? "wss" : "ws";
-      path = NodeOptions.normalizeSubPath(gridUri.getPath()) + path;
+      String scheme = "https".equals(baseUri.getScheme()) ? "wss" : "ws";
+      path = NodeOptions.normalizeSubPath(baseUri.getPath()) + path;
       return new URI(
-          scheme, gridUri.getUserInfo(), gridUri.getHost(), gridUri.getPort(), path, null, null);
+          scheme, baseUri.getUserInfo(), baseUri.getHost(), baseUri.getPort(), path, null, null);
     } catch (URISyntaxException e) {
       throw new RuntimeException(e);
     }
+  }
+
+  // A configured grid-url always wins; only when the node falls back to its auto-detected address
+  // (which may be unreachable behind Docker/proxy) do we use the client-advertised se:remoteUrl.
+  private URI resolvePublicGridUri(Capabilities caps) {
+    if (!gridUri.equals(externalUri)) {
+      return gridUri;
+    }
+    Object raw = caps.getCapability("se:remoteUrl");
+    if (raw instanceof String && !((String) raw).isEmpty()) {
+      try {
+        URI uri = new URI((String) raw);
+        if (uri.getHost() != null) {
+          return uri;
+        }
+      } catch (URISyntaxException e) {
+        // Fall back to gridUri.
+      }
+    }
+    return gridUri;
   }
 
   @Override
