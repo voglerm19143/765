@@ -145,6 +145,7 @@ public class LocalNode extends Node implements Closeable {
   private final EventBus bus;
   private final URI externalUri;
   private final URI gridUri;
+  private final boolean gridUrlSpecified;
   private final Duration heartbeatPeriod;
   private final HealthCheck healthCheck;
   private final int maxSessionCount;
@@ -175,6 +176,7 @@ public class LocalNode extends Node implements Closeable {
       EventBus bus,
       URI uri,
       URI gridUri,
+      boolean gridUrlSpecified,
       @Nullable HealthCheck healthCheck,
       int maxSessionCount,
       int drainAfterSessionCount,
@@ -200,6 +202,7 @@ public class LocalNode extends Node implements Closeable {
 
     this.externalUri = Require.nonNull("Remote node URI", uri);
     this.gridUri = Require.nonNull("Grid URI", gridUri);
+    this.gridUrlSpecified = gridUrlSpecified;
     this.maxSessionCount =
         Math.min(Require.positive("Max session count", maxSessionCount), factories.size());
     this.heartbeatPeriod = heartbeatPeriod;
@@ -1300,7 +1303,7 @@ public class LocalNode extends Node implements Closeable {
   // A configured grid-url always wins; only when the node falls back to its auto-detected address
   // (which may be unreachable behind Docker/proxy) do we use the client-advertised se:remoteUrl.
   private URI resolvePublicGridUri(Capabilities caps) {
-    if (!gridUri.equals(externalUri)) {
+    if (gridUrlSpecified) {
       return gridUri;
     }
     Object raw = caps.getCapability("se:remoteUrl");
@@ -1479,6 +1482,7 @@ public class LocalNode extends Node implements Closeable {
     private final Secret registrationSecret;
     private final List<SessionSlot> factories;
     private final List<NodeCommandInterceptor> interceptors = new ArrayList<>();
+    private boolean gridUrlSpecified = false;
     private int maxSessions = NodeOptions.DEFAULT_MAX_SESSIONS;
     private int drainAfterSessionCount = NodeOptions.DEFAULT_DRAIN_AFTER_SESSION_COUNT;
     private boolean cdpEnabled = NodeOptions.DEFAULT_ENABLE_CDP;
@@ -1570,12 +1574,18 @@ public class LocalNode extends Node implements Closeable {
       return this;
     }
 
+    public Builder gridUrlSpecified(boolean configured) {
+      this.gridUrlSpecified = configured;
+      return this;
+    }
+
     public LocalNode build() {
       return new LocalNode(
           tracer,
           bus,
           uri,
           gridUri,
+          gridUrlSpecified,
           healthCheck,
           maxSessions,
           drainAfterSessionCount,

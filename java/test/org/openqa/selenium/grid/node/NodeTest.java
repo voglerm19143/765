@@ -266,6 +266,7 @@ class NodeTest {
 
     LocalNode node =
         LocalNode.builder(tracer, bus, uri, configuredGridUri, registrationSecret)
+            .gridUrlSpecified(true)
             .add(caps, new TestSessionFactory((id, c) -> new Handler(c)))
             .build();
 
@@ -304,6 +305,7 @@ class NodeTest {
 
     LocalNode node =
         LocalNode.builder(tracer, bus, uri, configuredGridUri, registrationSecret)
+            .gridUrlSpecified(true)
             .add(caps, new TestSessionFactory((id, c) -> new Handler(c)))
             .build();
 
@@ -323,6 +325,45 @@ class NodeTest {
     Session session = response.right().getSession();
     assertThat(String.valueOf(session.getCapabilities().getCapability("se:vnc")))
         .isEqualTo("ws://user:secret@grid.example:4444/session/" + session.getId() + "/se/vnc");
+  }
+
+  @Test
+  void ignoresRemoteUrlWhenGridUrlIsConfiguredEvenIfItEqualsNodeAddress() {
+    // Edge case: grid-url is explicitly configured to the same value as the node's own externalUri.
+    // The explicit configuration must still win over a client-advertised se:remoteUrl.
+    class Handler extends Session implements HttpHandler {
+      private Handler(Capabilities capabilities) {
+        super(new SessionId(UUID.randomUUID()), uri, stereotype, capabilities, Instant.now());
+      }
+
+      @Override
+      public HttpResponse execute(HttpRequest req) throws UncheckedIOException {
+        return new HttpResponse();
+      }
+    }
+
+    LocalNode node =
+        LocalNode.builder(tracer, bus, uri, uri, registrationSecret)
+            .gridUrlSpecified(true)
+            .add(caps, new TestSessionFactory((id, c) -> new Handler(c)))
+            .build();
+
+    Capabilities request =
+        new ImmutableCapabilities(
+            "browserName",
+            "cheese",
+            "se:vncLocalAddress",
+            "localhost:5900",
+            "se:remoteUrl",
+            "http://localhost:9999");
+
+    Either<WebDriverException, CreateSessionResponse> response =
+        node.newSession(createSessionRequest(request));
+    assertThatEither(response).isRight();
+
+    Session session = response.right().getSession();
+    assertThat(String.valueOf(session.getCapabilities().getCapability("se:vnc")))
+        .isEqualTo("ws://localhost:1234/session/" + session.getId() + "/se/vnc");
   }
 
   @Test

@@ -87,6 +87,18 @@ class RemoteWebDriverUnitTest {
   }
 
   @Test
+  void doesNotAdvertiseRemoteUrlForLocalSession() {
+    // Local drivers (e.g. ChromeDriver) construct with ClientConfig.defaultConfig(), whose baseUri
+    // is null, so no se:remoteUrl is added even though the executor targets a driver-service URL.
+    RemoteWebDriver driver =
+        new RemoteWebDriver(
+            WebDriverFixture.prepareExecutorMock(echoCapabilities),
+            new ImmutableCapabilities("browserName", "chrome"));
+
+    assertThat(driver.getCapabilities().getCapability("se:remoteUrl")).isNull();
+  }
+
+  @Test
   void canHandleGetCommand() {
     WebDriverFixture fixture = new WebDriverFixture(echoCapabilities, nullValueResponder);
 
