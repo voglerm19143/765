@@ -367,6 +367,26 @@ class NodeTest {
   }
 
   @Test
+  void ignoresRemoteUrlWithoutHttpScheme() {
+    Capabilities request =
+        new ImmutableCapabilities(
+            "browserName",
+            "cheese",
+            "se:vncLocalAddress",
+            "localhost:5900",
+            "se:remoteUrl",
+            "ftp://evil:21");
+
+    Either<WebDriverException, CreateSessionResponse> response =
+        local.newSession(createSessionRequest(request));
+    assertThatEither(response).isRight();
+
+    Session session = response.right().getSession();
+    assertThat(String.valueOf(session.getCapabilities().getCapability("se:vnc")))
+        .isEqualTo("ws://localhost:1234/session/" + session.getId() + "/se/vnc");
+  }
+
+  @Test
   void fallsBackToGridAddressForProxiedUrlsWithoutRemoteUrl() {
     Capabilities request =
         new ImmutableCapabilities("browserName", "cheese", "se:vncLocalAddress", "localhost:5900");

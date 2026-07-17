@@ -1310,7 +1310,9 @@ public class LocalNode extends Node implements Closeable {
     if (raw instanceof String && !((String) raw).isEmpty()) {
       try {
         URI uri = new URI((String) raw);
-        if (uri.getHost() != null) {
+        String scheme = uri.getScheme();
+        if (uri.getHost() != null
+            && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
           return uri;
         }
       } catch (URISyntaxException e) {
